@@ -59,8 +59,12 @@ jobs:
 
       - name: Build debug APK and release AAB
         shell: bash
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: |
-          gradle -p "$ANDROID_DIR" --no-daemon clean :app:assembleDebug :app:bundleRelease
+          API_BASE_URL="${API_BASE_URL:-http://10.0.2.2:8000/}"
+          echo "Building Android app with API endpoint: $API_BASE_URL"
+          gradle -p "$ANDROID_DIR" --no-daemon -PAPI_BASE_URL="$API_BASE_URL" clean :app:assembleDebug :app:bundleRelease
 
       - name: Collect build outputs
         shell: bash

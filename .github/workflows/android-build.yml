@@ -49,6 +49,14 @@ jobs:
           echo "Android project: $ANDROID_DIR"
           find "$ANDROID_DIR" -maxdepth 3 -type f | sort | head -100
 
+      - name: Upload extracted source for diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-Assistant-TJ-Source-Inspection
+          path: extracted/
+          if-no-files-found: error
+          retention-days: 3
+
       - name: Build debug APK and release AAB
         shell: bash
         run: |

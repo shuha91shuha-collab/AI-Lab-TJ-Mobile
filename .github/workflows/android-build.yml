@@ -14,7 +14,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,6 +25,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -34,10 +37,10 @@ jobs:
         shell: bash
         run: |
           unzip -q AI_Lab_TJ_Mobile_Source_v2.zip -d extracted
-          ANDROID_DIR="$(find extracted -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -printf '%h\\n' | head -n 1)"
+          ANDROID_DIR="$(find extracted -type f | grep -E '/settings[.]gradle([.]kts)?$' | head -n 1 | xargs -r dirname)"
           if [ -z "$ANDROID_DIR" ]; then
             echo "Android Gradle project not found in source archive."
-            find extracted -maxdepth 4 -type f | head -100
+            find extracted -maxdepth 5 -type f | head -100
             exit 1
           fi
           echo "ANDROID_DIR=$ANDROID_DIR" >> "$GITHUB_ENV"
@@ -47,13 +50,13 @@ jobs:
       - name: Build debug APK and release AAB
         shell: bash
         run: |
-          gradle -p "$ANDROID_DIR" --no-daemon clean assembleDebug bundleRelease
+          gradle -p "$ANDROID_DIR" --no-daemon clean :app:assembleDebug :app:bundleRelease
 
       - name: Collect build outputs
         shell: bash
         run: |
           mkdir -p build-output
-          find "$ANDROID_DIR" -type f \\( -name "*.apk" -o -name "*.aab" \\) -exec cp {} build-output/ \\;
+          find "$ANDROID_DIR" -type f | grep -E '[.](apk|aab)$' | while read -r file; do cp "$file" build-output/; done
           ls -lh build-output
           test -n "$(find build-output -type f -name '*.apk' -print -quit)"
           test -n "$(find build-output -type f -name '*.aab' -print -quit)"

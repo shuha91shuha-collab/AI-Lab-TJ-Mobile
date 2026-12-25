@@ -84,10 +84,9 @@ jobs:
               text = text.replace(old_client, new_client, 1)
           elif "callTimeout(150, TimeUnit.SECONDS)" not in text:
               raise SystemExit("Cannot safely locate Retrofit client builder")
-          old_catch = '''            } catch (_: Exception) {
-                          error = if (language == "ru") "Сервер недоступен. Проверьте адрес API и интернет." else "Сервер дастрас нест. Суроғаи API ва интернетро санҷед."
-                      } finally { busy = false }'''
-          new_catch = '''            } catch (e: Exception) {
+          import re
+          pattern = r'\\} catch \\(_: Exception\\) \\{.*?\\} finally \\{ busy = false \\}'
+          replacement = """} catch (e: Exception) {
                           error = when (e) {
                               is HttpException -> {
                                   val body = try { e.response()?.errorBody()?.string()?.take(400) } catch (_: Exception) { null }
@@ -98,11 +97,10 @@ jobs:
                               is IOException -> "Ошибка сети (${e.javaClass.simpleName}): ${e.message ?: "нет деталей"}"
                               else -> "Ошибка ${e.javaClass.simpleName}: ${e.message ?: "нет деталей"}"
                           }
-                      } finally { busy = false }'''
-          if old_catch in text:
-              text = text.replace(old_catch, new_catch, 1)
-          elif "is UnknownHostException" not in text:
-              raise SystemExit("Cannot safely locate chat error handler")
+                      } finally { busy = false }"""
+          text, count = re.subn(pattern, lambda _: replacement, text, count=1, flags=re.S)
+          if count != 1:
+              raise SystemExit("Could not safely replace chat error handler")
           source.write_text(text, encoding="utf-8")
           print("Patched:", source)
           PY

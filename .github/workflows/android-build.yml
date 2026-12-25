@@ -7,6 +7,8 @@ on:
     paths:
       - "AI_Lab_TJ_Mobile_Source_v2.zip"
       - ".github/workflows/android-build.yml"
+      - "backend/**"
+      - "render.yaml"
 
 permissions:
   contents: read

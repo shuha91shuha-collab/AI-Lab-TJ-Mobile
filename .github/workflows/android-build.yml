@@ -64,7 +64,7 @@ jobs:
         env:
           API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: |
-          API_BASE_URL="${API_BASE_URL:-http://10.0.2.2:8000/}"
+          API_BASE_URL="${API_BASE_URL:-https://ai-assistant-tj-api.onrender.com/}"
           echo "Building Android app with API endpoint: $API_BASE_URL"
           gradle -p "$ANDROID_DIR" --no-daemon -PAPI_BASE_URL="$API_BASE_URL" clean :app:assembleDebug :app:bundleRelease
 

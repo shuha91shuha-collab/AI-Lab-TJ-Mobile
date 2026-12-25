@@ -59,54 +59,6 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-      - name: Improve Android network reliability and diagnostics
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
-          p = Path(os.environ["ANDROID_DIR"]) / "app/src/main/java/tj/ailab/mobile/MainActivity.kt"
-          s = p.read_text(encoding="utf-8")
-          s = s.replace("import retrofit2.Retrofit\\n", "import okhttp3.OkHttpClient\\nimport retrofit2.HttpException\\nimport retrofit2.Retrofit\\n")
-          s = s.replace("import java.util.UUID\\n", "import java.util.UUID\\nimport java.util.concurrent.TimeUnit\\n")
-          old = '''    private val api = Retrofit.Builder().baseUrl(BuildConfig.API_BASE_URL)
-                .addConverterFactory(GsonConverterFactory.create()).build().create(AILabApi::class.java)
-          '''
-          new = '''    private val httpClient = OkHttpClient.Builder()
-                .connectTimeout(30, TimeUnit.SECONDS)
-                .readTimeout(120, TimeUnit.SECONDS)
-                .writeTimeout(30, TimeUnit.SECONDS)
-                .callTimeout(150, TimeUnit.SECONDS)
-                .build()
-            private val api = Retrofit.Builder()
-                .baseUrl(BuildConfig.API_BASE_URL.trimEnd(\'/\') + "/")
-                .client(httpClient)
-                .addConverterFactory(GsonConverterFactory.create())
-                .build().create(AILabApi::class.java)
-          '''
-          if old not in s: raise SystemExit("Retrofit block not found; refusing unsafe patch")
-          s = s.replace(old, new)
-          old_catch = '''            } catch (_: Exception) {
-                error = if (language == "ru") "Сервер недоступен. Проверьте адрес API и интернет." else "Сервер дастрас нест. Суроғаи API ва интернетро санҷед."
-          '''
-          new_catch = '''            } catch (e: HttpException) {
-                val detail = try { e.response()?.errorBody()?.string()?.take(400) } catch (_: Exception) { null }
-                error = if (language == "ru") "Ошибка сервера HTTP ${e.code()}" + (if (detail.isNullOrBlank()) "" else ": $detail")
-                    else "Хатои сервер HTTP ${e.code()}" + (if (detail.isNullOrBlank()) "" else ": $detail")
-            } catch (e: Exception) {
-                val reason = when (e) {
-                    is java.net.SocketTimeoutException -> if (language == "ru") "сервер долго не ответил (тайм-аут)" else "сервер дер ҷавоб дод (тайм-аут)"
-                    is java.net.UnknownHostException -> if (language == "ru") "сервер не найден; проверьте интернет" else "сервер ёфт нашуд; интернетро санҷед"
-                    is java.net.ConnectException -> if (language == "ru") "не удалось подключиться к серверу" else "пайвастшавӣ ба сервер имкон надод"
-                    else -> e.localizedMessage ?: e.javaClass.simpleName
-                }
-                error = if (language == "ru") "Не удалось получить ответ: $reason" else "Ҷавоб гирифта нашуд: $reason"
-          '''
-          if old_catch not in s: raise SystemExit("Error handler not found; refusing unsafe patch")
-          s = s.replace(old_catch, new_catch)
-          p.write_text(s, encoding="utf-8")
-          print("Applied 150-second API timeout and detailed HTTP/network errors")
-          PY
       - name: Build debug APK and release AAB
         shell: bash
         env:

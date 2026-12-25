@@ -85,7 +85,7 @@ jobs:
           elif "callTimeout(150, TimeUnit.SECONDS)" not in text:
               raise SystemExit("Cannot safely locate Retrofit client builder")
           import re
-          pattern = r'\\} catch \\(_: Exception\\) \\{.*?\\} finally \\{ busy = false \\}'
+          pattern = r'\} catch \(_: Exception\) \{.*?\} finally \{ busy = false \}'
           replacement = """} catch (e: Exception) {
                           error = when (e) {
                               is HttpException -> {

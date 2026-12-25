@@ -49,7 +49,63 @@ jobs:
           fi
           echo "ANDROID_DIR=$ANDROID_DIR" >> "$GITHUB_ENV"
           echo "Android project: $ANDROID_DIR"
-          find "$ANDROID_DIR" -maxdepth 3 -type f | sort | head -100
+
+      - name: Apply network diagnostics and timeout fix
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          root = Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["ANDROID_DIR"]
+          source = root / "app/src/main/java/tj/ailab/mobile/MainActivity.kt"
+          text = source.read_text(encoding="utf-8")
+          marker = "import java.util.UUID"
+          additions = """import java.util.UUID
+          import java.io.IOException
+          import java.net.SocketTimeoutException
+          import java.net.UnknownHostException
+          import java.util.concurrent.TimeUnit
+          import okhttp3.OkHttpClient
+          import retrofit2.HttpException"""
+          if "import okhttp3.OkHttpClient" not in text:
+              if text.count(marker) != 1:
+                  raise SystemExit("Cannot safely add network imports")
+              text = text.replace(marker, additions, 1)
+          old_client = 'private val api = Retrofit.Builder().baseUrl(BuildConfig.API_BASE_URL)'
+          new_client = '''private val httpClient = OkHttpClient.Builder()
+                  .connectTimeout(30, TimeUnit.SECONDS)
+                  .readTimeout(120, TimeUnit.SECONDS)
+                  .writeTimeout(30, TimeUnit.SECONDS)
+                  .callTimeout(150, TimeUnit.SECONDS)
+                  .build()
+              private val api = Retrofit.Builder().baseUrl(BuildConfig.API_BASE_URL)
+                  .client(httpClient)'''
+          if old_client in text:
+              text = text.replace(old_client, new_client, 1)
+          elif "callTimeout(150, TimeUnit.SECONDS)" not in text:
+              raise SystemExit("Cannot safely locate Retrofit client builder")
+          old_catch = '''            } catch (_: Exception) {
+                          error = if (language == "ru") "Сервер недоступен. Проверьте адрес API и интернет." else "Сервер дастрас нест. Суроғаи API ва интернетро санҷед."
+                      } finally { busy = false }'''
+          new_catch = '''            } catch (e: Exception) {
+                          error = when (e) {
+                              is HttpException -> {
+                                  val body = try { e.response()?.errorBody()?.string()?.take(400) } catch (_: Exception) { null }
+                                  "HTTP ${e.code()}: ${body ?: e.message()}"
+                              }
+                              is UnknownHostException -> "Не найден сервер: проверьте интернет и DNS. API: ${BuildConfig.API_BASE_URL}"
+                              is SocketTimeoutException -> "Тайм-аут: Render не ответил за отведённое время. Повторите отправку через минуту."
+                              is IOException -> "Ошибка сети (${e.javaClass.simpleName}): ${e.message ?: "нет деталей"}"
+                              else -> "Ошибка ${e.javaClass.simpleName}: ${e.message ?: "нет деталей"}"
+                          }
+                      } finally { busy = false }'''
+          if old_catch in text:
+              text = text.replace(old_catch, new_catch, 1)
+          elif "is UnknownHostException" not in text:
+              raise SystemExit("Cannot safely locate chat error handler")
+          source.write_text(text, encoding="utf-8")
+          print("Patched:", source)
+          PY
 
       - name: Upload extracted source for diagnostics
         uses: actions/upload-artifact@v4
@@ -83,4 +139,3 @@ jobs:
           name: AI-Assistant-TJ-Android-APK-AAB
           path: build-output/*
           if-no-files-found: error
-          retention-days: 14
